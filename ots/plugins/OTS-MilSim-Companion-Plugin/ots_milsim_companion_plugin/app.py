@@ -23,6 +23,7 @@ from flask import (
     current_app as app,
     jsonify,
     request,
+    send_file,
     send_from_directory,
     stream_with_context,
 )
@@ -40,7 +41,7 @@ from opentakserver.models.MissionContentMission import MissionContentMission
 from opentakserver.models.user import User
 from opentakserver.plugins.Plugin import Plugin
 
-from . import chat, cot, datapackage, diag, engine, health, history, mesh, offline_map, radio, replay, skyfi, teams
+from . import chat, cot, datapackage, diag, engine, health, history, kml, mesh, offline_map, radio, replay, skyfi, teams
 from .default_config import DefaultConfig
 from .game_modes import GAME_MODES, MARKER_TYPES, ZONE_TYPES, serialize_registry, validate_template
 from .models import (
@@ -793,6 +794,22 @@ def _gps_tracks(start_utc: datetime, end_utc: datetime, step: int, match_roles: 
         # Zona per il modello del terreno (altitudine e dislivello nel pannello dettagli)
         "terrain": diag.area_for([(p[1], p[2]) for t in tracks for p in t["points"]], margin_m=diag.TERRAIN_MARGIN_M),
     }
+
+
+def _replay_kml(title: str, start_utc: datetime, end_utc: datetime, match_roles: dict | None = None):
+    """Risposta KML del replay: tutte le posizioni registrate nella finestra (step 0),
+    non quelle diradate che il player usa per l'animazione."""
+    from zoneinfo import ZoneInfo
+
+    data = _gps_tracks(start_utc, end_utc, 0, match_roles)
+    if not data["tracks"]:
+        return jsonify({"success": False, "error": "Nessuna posizione GPS da esportare"}), 404
+    tz = ZoneInfo(data["timezone"])
+    return send_file(
+        io.BytesIO(kml.build_kml(title, data["tracks"], data["teams"], data["team_colors"], tz)),
+        mimetype=kml.MIMETYPE, as_attachment=True,
+        download_name=kml.filename(title, start_utc.astimezone(tz).strftime("%Y-%m-%d")),
+    )
 
 
 def _hq_position(cfg: dict, start: datetime, end: datetime) -> dict | None:
@@ -2202,6 +2219,7 @@ class MilSimCompanionPlugin(Plugin):
         Gli orari degli eventi sono in ora locale (OTS_EVENTCALENDAR_TIMEZONE, il fuso
         del sistema puo' essere UTC), i punti CoT sono salvati in UTC: la conversione
         avviene qui. ?step=N tiene al massimo un punto ogni N secondi per EUD (default 5).
+        ?format=kml scarica tutte le posizioni registrate in un file KML.
         """
         try:
             from zoneinfo import ZoneInfo
@@ -2218,6 +2236,8 @@ class MilSimCompanionPlugin(Plugin):
             tz = ZoneInfo(app.config.get("OTS_EVENTCALENDAR_TIMEZONE", "Europe/Rome"))
             start_utc = event.start_time.replace(tzinfo=tz).astimezone(timezone.utc)
             end_utc = event.end_time.replace(tzinfo=tz).astimezone(timezone.utc)
+            if request.args.get("format") == "kml":
+                return _replay_kml(event.title, start_utc, end_utc)
 
             return jsonify(
                 {
@@ -4162,7 +4182,7 @@ class MilSimCompanionPlugin(Plugin):
     def match_replay(match_id: int):
         """Replay della partita: stesse tracce GPS del replay evento, ma la
         finestra è esattamente started_at → ended_at tenuti dal server (già in
-        UTC come i punti CoT: nessuna conversione di fuso)."""
+        UTC come i punti CoT: nessuna conversione di fuso). ?format=kml come per l'evento."""
         try:
             match = db.session.get(GameMatch, match_id)
             if not match:
@@ -4184,6 +4204,8 @@ class MilSimCompanionPlugin(Plugin):
                 "team_b": match.team_b_id,
                 "observers": json.loads(match.observers_json or "[]"),
             }
+            if request.args.get("format") == "kml":
+                return _replay_kml(match.title, start_utc, end_utc, match_roles)
             return jsonify(
                 {
                     "match": match.serialize(),

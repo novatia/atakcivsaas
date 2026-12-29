@@ -72,6 +72,9 @@ mappe PCN** (ex OTS-SkyFi-Plugin). Usa il login e gli utenti di OpenTAKServer.
   Lo storico è allineato ogni 30 s dal loop del motore partite (cattura anche le modifiche fatte dalla
   web UI di OpenTAKServer) e subito dopo ogni cambio fatto dal plugin; per i momenti precedenti alla
   sua nascita (installazione della 3.29.0) si usa la squadra attuale, e il replay lo segnala.
+- **⬇ Esporta KML** scarica tutte le posizioni registrate nella finestra (non diradate come nel player):
+  una cartella per squadra e per operatore, con il percorso e ogni posizione con orario UTC, velocità,
+  direzione e batteria. Le radio abbinate a un telefono ci sono ma sono spente all'apertura.
 - Le tracce vengono lette dalle tabelle `points`/`euds` di OpenTAKServer (popolate dal
   processo `cot_parser`): nessuna tabella aggiuntiva, funziona retroattivamente su tutti
   i dati già registrati. Gli orari degli eventi sono interpretati nel fuso
@@ -637,7 +640,7 @@ restano invariate per compatibilità con i config esistenti.
 | `PUT/DELETE /events/<id>` | admin | Modifica / eliminazione evento |
 | `POST /events/<id>/rsvp` | utente | `{"status": "present\|absent\|maybe\|not_configured"}` |
 | `GET/POST /events/<id>/attendance` | admin | Elenco presenze · conferma `{"player_id", "confirmed"}` |
-| `GET /events/<id>/replay` | admin | Tracce GPS di EUD e tag Meshtastic nella finestra dell'evento, con squadra (`?step=N` = max un punto ogni N s per traccia, default 5) |
+| `GET /events/<id>/replay` | admin | Tracce GPS di EUD e tag Meshtastic nella finestra dell'evento, con squadra (`?step=N` = max un punto ogni N s per traccia, default 5; `?format=kml` = file KML con tutte le posizioni) |
 | `GET /fields` · `POST/PUT/DELETE /fields…` | utente · admin | Anagrafica campi da gioco |
 | `POST /import/ics` | admin | `{"url": "…", "default_field_id": n}` o file `.ics` |
 | `POST /import/csv` | admin | multipart `file` + `default_field_id` |
@@ -668,7 +671,7 @@ restano invariate per compatibilità con i config esistenti.
 | `POST /matches/<id>/republish` | admin | Ripubblica marker/aree (stessi UID) |
 | `POST /matches/<id>/end` | admin | Termina/annulla manualmente: cancella i marker dagli EUD |
 | `DELETE /matches/<id>` | admin | Elimina una sessione terminata dallo storico (replay compreso) |
-| `GET /matches/<id>/replay` | admin | Tracce GPS nella finestra `started_at → ended_at` (`?step=N`) |
+| `GET /matches/<id>/replay` | admin | Tracce GPS nella finestra `started_at → ended_at` (`?step=N`, `?format=kml`) |
 | `GET /orders` · `GET /orders/<uid>` | admin | Ordini SkyFi (paginati, `?search=`) · dettaglio |
 | `GET /orders/<uid>/image` | admin | Anteprima ordine (data-URI, via proxy) |
 | `GET /orders/<uid>/download/<tipo>` | admin | Proxy del deliverable (image/payload/cog/view-ready) |
@@ -729,6 +732,8 @@ tile JPEG, bordi trasparenti e stretch; altrimenti quei test vengono saltati.
 
 ## Changelog
 
+- **3.40.0** — replay evento e partita: bottone **⬇ Esporta KML** con tutte le posizioni GPS registrate
+  (`?format=kml`, `kml.py`): percorso e posizioni con orario per ogni operatore, squadre e colori del player.
 - **3.39.1** — strumenti diagnostici: un telefono conta come nodo LoRa (raggio, bolla, rete stimata) solo se una
   radio ce l'aveva di sicuro, cioè se ha rilanciato tag al server o ha una radio abbinata; un telefono con ATAK e
   basta non parla LoRa. Nel pannello: riga «Radio LoRa» per i telefoni e, per un tag non riconosciuto come radio

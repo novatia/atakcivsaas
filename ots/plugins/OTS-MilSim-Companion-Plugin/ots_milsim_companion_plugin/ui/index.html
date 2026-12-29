@@ -1065,6 +1065,7 @@ async function renderReplay(id, isMatch = false) {
     <div class="rp-bar" style="margin-top:10px">
       <button class="btn primary" id="rp-play" title="Riproduci/Pausa">▶</button>
       ${RP_SPEEDS.map(s => `<button class="btn rp-speed" data-speed="${s}">${s}x</button>`).join("")}
+      <button class="btn" id="rp-kml" title="Scarica tutte le posizioni GPS registrate, con orario, per Google Earth, ATAK o QGIS">⬇ Esporta KML</button>
       <span class="rp-clock" id="rp-clock"></span>
     </div>
     ${data.diagnostics && data.diagnostics.enabled ? `
@@ -1182,6 +1183,8 @@ async function renderReplay(id, isMatch = false) {
   }).join("");
 
   document.getElementById("rp-play").onclick = () => rpSetPlaying(!RP.playing);
+  document.getElementById("rp-kml").onclick = e =>
+    rpExportKml(e.currentTarget, `${isMatch ? "/matches" : "/events"}/${id}/replay?format=kml`);
   document.querySelectorAll(".rp-speed").forEach(btn => {
     btn.onclick = () => {
       RP.speed = parseInt(btn.dataset.speed, 10);
@@ -1209,6 +1212,32 @@ async function renderReplay(id, isMatch = false) {
     RP.last = ts;
     requestAnimationFrame(frame);
   });
+}
+
+// Con fetch e non con un link diretto: se il server risponde con un errore lo si mostra
+// qui, invece di uscire dal player
+async function rpExportKml(btn, path) {
+  btn.disabled = true;
+  try {
+    const res = await fetch(API + path);
+    if (!res.ok) {
+      const err = await res.json().catch(() => null);
+      throw new Error((err && err.error) || ("HTTP " + res.status));
+    }
+    const name = /filename="?([^";]+)/.exec(res.headers.get("Content-Disposition") || "");
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name ? name[1] : "replay.kml";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  } catch (err) {
+    toast("Esportazione KML non riuscita: " + err.message, false);
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 function rpSetPlaying(playing) {
